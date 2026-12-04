@@ -1,23 +1,59 @@
-# Multimodal_Vision_Language_Model-from-SCRATCH
-### For detailed notes, check out the pdf
+# PaliGemma in PyTorch
 
-I implemented Google's Paligemma Vision language model, using siglip image encoder and gemma 2 language model.
-PaliGemma is a lightweight open vision-language model designed for tasks like image captioning, visual question answering, object detection, and image segmentation. This implementation provides the core architecture and inference capabilities.
+A source-level study of how a vision encoder gives a language model access to an image.
 
-## Features
+> **Problem.** How can a decoder built for text answer a question about pixels?
+>
+> **Approach.** Split the image into patches, encode them with a SigLIP-style vision transformer, and project the resulting vectors into the Gemma decoder’s embedding space. The projected vectors take the place of image placeholders in the same sequence as the prompt.
+>
+> **What’s here.** Three PyTorch modules trace that path from input preparation to token logits. The repository is an architecture study with source notes and a partially wired model.
 
-- Full model architecture with SigLIP vision encoder and Gemma decoder
-- Support for multiple vision-language tasks
-- Efficient image-text processing pipeline
-- Pre-trained model loading and inference
+[Architecture](#one-sequence-for-image-and-text) · [Source tour](#source-tour) · [Verification](#verification) · [Project notes](Paligemma%2C%20Vision%20Transformer%2C%20Multi%20Que.pdf)
 
-## Model Architecture
+## One sequence for image and text
 
-- **Vision Encoder**: SigLIP-So400m (transforms images into visual tokens)
-- **Language Model**: Gemma 2B/3B (processes text and visual tokens)
-- **Resolution**: 224x224 image input
+The image and prompt start in different representations. The linear projector lets the two meet at the embedding level, where the decoder can process them together. The diagram shows the intended flow through the checked-in classes. The original PaliGemma design pairs a SigLIP-So400m vision encoder with a Gemma-2B decoder. [PaliGemma paper](https://arxiv.org/abs/2407.07726)
 
+```mermaid
+flowchart LR
+    Image["RGB image"] --> Vision["Patch embeddings and SigLIP blocks"]
+    Vision --> Project["Linear projection into text embedding space"]
+    Prompt["Text prompt"] --> Embed["Token IDs and image placeholders"]
+    Project --> Merge["Replace placeholders with image vectors"]
+    Embed --> Merge
+    Merge --> Gemma["Gemma decoder"]
+    Gemma --> Logits["Vocabulary logits"]
+    classDef vision fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef textpath fill:#fef3c7,stroke:#b45309,color:#451a03
+    classDef combined fill:#ede9fe,stroke:#7c3aed,color:#2e1065
+    class Image,Vision,Project vision
+    class Prompt,Embed textpath
+    class Merge,Gemma,Logits combined
+```
 
-<img width="1106" height="767" alt="image" src="https://github.com/user-attachments/assets/1953bf42-2fd7-4af3-8dae-6b1d77de71be" />
+The vision config declares a 224×224 input and 16×16 patches by default. A 14×14 grid therefore represents **196 image positions** before projection for that local configuration. The image size, patch size, and text dimensions are configuration fields. [Vision config](modelling_siglip.py#L6)
 
-<img width="598" height="846" alt="image" src="https://github.com/user-attachments/assets/06b84859-22da-4ee7-8a20-2696a1ed6453" />
+## Source tour
+
+| Stage | File | What to look for |
+| --- | --- | --- |
+| Prepare inputs | [`processing_paligemma.py`](processing_paligemma.py) | Image resizing and normalization helpers, prompt construction, and special-token setup. |
+| Encode patches | [`modelling_siglip.py`](modelling_siglip.py) | Convolutional patch embedding, learned position embedding, attention, and transformer blocks. |
+| Fuse and decode | [`modelling_gemma.py`](modelling_gemma.py) | Image projection, placeholder replacement, grouped-query attention, rotary positions, key/value cache, and the vocabulary head. |
+| Follow the derivations | [Project notes (PDF)](Paligemma%2C%20Vision%20Transformer%2C%20Multi%20Que.pdf) | The companion notes on PaliGemma, vision transformers, and attention. |
+
+## Verification
+
+A local Python syntax check parsed the Gemma module and reproduced syntax errors in the [SigLIP patch embedding](modelling_siglip.py#L45) and the [processor call](processing_paligemma.py#L86). Those errors currently block the full image-to-text path. You can reproduce the check from the repository root.
+
+```sh
+python -m py_compile modelling_gemma.py modelling_siglip.py processing_paligemma.py
+```
+
+Checkpoint loading and a generation entry point remain to be implemented. The repository contains source and notes, with no checked-in weights, training runs, benchmark results, or generated examples.
+
+## References
+
+- Lucas Beyer et al. [PaliGemma: A versatile 3B VLM for transfer](https://arxiv.org/abs/2407.07726)
+- Google Research. [PaliGemma model and reference configurations](https://google-research.github.io/big_vision/big_vision/configs/proj/paligemma/)
+- Umar Jamil. [Coding a Multimodal Vision Language Model from scratch in PyTorch](https://www.youtube.com/watch?v=vAmKB7iPkWw)
