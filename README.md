@@ -1,6 +1,10 @@
+<div align="center">
+
 # PaliGemma in PyTorch
 
 A source-level study of how a vision encoder gives a language model access to an image.
+
+</div>
 
 > **Problem.** How can a decoder built for text answer a question about pixels?
 >
@@ -8,7 +12,11 @@ A source-level study of how a vision encoder gives a language model access to an
 >
 > **What’s here.** Three PyTorch modules trace that path from input preparation to token logits. The repository is an architecture study with source notes and a partially wired model.
 
+<div align="center">
+
 [Architecture](#one-sequence-for-image-and-text) · [Source tour](#source-tour) · [Verification](#verification) · [Project notes](Paligemma%2C%20Vision%20Transformer%2C%20Multi%20Que.pdf)
+
+</div>
 
 ## One sequence for image and text
 
